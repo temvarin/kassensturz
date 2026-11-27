@@ -1,0 +1,12 @@
+@* Says why the app looks empty while unreadable stored data waits in the settings to be saved or discarded. *@
+@inherits DataComponent
+@inject BackupService Backup
+
+@if (Backup.Unreadable is not null)
+{
+    <a class="banner" href="einstellungen">
+        <Icon Name="alert-triangle" />
+        <span>Gespeicherte Daten ließen sich nicht lesen. Sie sind aufbewahrt – ansehen</span>
+        <Icon Name="chevron-right" />
+    </a>
+}

@@ -1,0 +1,96 @@
+@implements IDisposable
+@inject SyncService Sync
+@inject AccountService Account
+@inject TimeProvider Clock
+@inject NavigationManager Navigation
+@inject Dialogs Dialogs
+
+<div class="section"><h2>Konto</h2></div>
+<div class="card">
+    <p class="hint">Angemeldet teilt ihr den Kindergeld-Topf zwischen euren Handys. Das Budget bleibt bei jedem für sich.</p>
+    <div class="setting">
+        <span>Angemeldet</span>
+        <b class="account">@(Account.Status switch
+        {
+            AccountStatus.Checking => "…",
+            AccountStatus.Unreachable => "Server nicht erreichbar",
+            _ => Account.Me?.Name ?? "nein",
+        })</b>
+    </div>
+    @if (Account.Status == AccountStatus.SignedIn)
+    {
+        <div class="setting">
+            <span>Synchronisiert</span>
+            <b class="sync" role="status">@(Sync.Status switch
+            {
+                SyncStatus.Syncing => "läuft …",
+                SyncStatus.Failed => "fehlgeschlagen",
+                SyncStatus.Outdated => "Bitte App neu laden",
+                SyncStatus.Refused => "abgelehnt",
+                _ => Sync.LastSync is { } last ? Clock.Ago(last) : "noch nie",
+            })</b>
+        </div>
+    }
+    @switch (Account.Status)
+    {
+        case AccountStatus.NotMember:
+            <p class="hint">Noch nicht freigeschaltet. Deine Nutzer-ID: <code>@Account.Me?.Id</code></p>
+            break;
+        case AccountStatus.OtherAccount:
+            <p class="hint">
+                Die Daten auf diesem Gerät gehören zu einem anderen Konto. Um mit diesem zu synchronisieren, setz das Gerät
+                zurück; was das andere Konto auf dem Server hat, bleibt dort.
+            </p>
+            <button class="btn danger" @onclick="Reset">Daten auf diesem Gerät zurücksetzen</button>
+            break;
+    }
+    @switch (Sync.Status)
+    {
+        case SyncStatus.Failed when Sync.CanSync:
+            <p class="hint">Der Server antwortet gerade nicht. Deine Änderungen bleiben hier und gehen mit der nächsten Synchronisierung mit.</p>
+            break;
+        case SyncStatus.Outdated when Account.Status == AccountStatus.SignedIn:
+            <p class="hint">Es gibt eine neue Version. Schließ die App ganz und öffne sie wieder, dann geht es weiter.</p>
+            break;
+        case SyncStatus.Refused when Account.Status == AccountStatus.SignedIn:
+            <p class="hint">
+                Der Server hat Änderungen von diesem Gerät abgelehnt. Sie bleiben hier gespeichert. Speichere eine Sicherung,
+                bevor du etwas anderes versuchst.
+            </p>
+            break;
+    }
+    @if (Sync.CanSync)
+    {
+        <button class="btn primary" disabled="@(Sync.Status == SyncStatus.Syncing)" @onclick="Sync.SyncNowAsync">Jetzt synchronisieren</button>
+    }
+    @if (Account.Status == AccountStatus.SignedOut)
+    {
+        <button class="btn primary" @onclick="SignIn">Mit Microsoft anmelden</button>
+    }
+    else if (Account.Me is not null)
+    {
+        <button class="btn" @onclick="SignOut">Abmelden</button>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Sync.Changed += OnChanged;
+
+    public void Dispose() => Sync.Changed -= OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task Reset()
+    {
+        if (await Dialogs.Confirm("Alle Daten auf diesem Gerät löschen? Was auf dem Server liegt, bleibt.",
+                ok: "Zurücksetzen", cancel: "Abbrechen", danger: true))
+        {
+            await Sync.ResetAsync();
+        }
+    }
+
+    // Easy Auth's pages, not the app's, so a full page load is needed. Signing out keeps the data on this device.
+    private void SignIn() => Navigation.NavigateTo("/.auth/login/aad?post_login_redirect_uri=/einstellungen", forceLoad: true);
+
+    private void SignOut() => Navigation.NavigateTo("/.auth/logout?post_logout_redirect_uri=/einstellungen", forceLoad: true);
+}
