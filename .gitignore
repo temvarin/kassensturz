@@ -1,0 +1,5 @@
+# Build output and local dev data
+bin/
+obj/
+publish/
+.dev-data/
