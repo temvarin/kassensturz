@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run per branch at a time: a newer push cancels the run still going, so an older commit can never be deployed
+# after a newer one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and publish
+    runs-on: ubuntu-latest
+    # Lightweight Azurite emulator for BlobDocumentStoreTests; exists only while this job runs.
+    services:
+      azurite:
+        image: mcr.microsoft.com/azure-storage/azurite
+        ports: ['10000:10000']
+    env:
+      GELD_TEST_STORAGE: UseDevelopmentStorage=true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Validate Bicep template
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - name: Build and test Release
+        run: dotnet test Geld.slnx -c Release
+      # Relink WASM without culture data and publish only on pushes to main.
+      - name: Install WASM build tools
+        if: github.event_name == 'push'
+        run: dotnet workload install wasm-tools
+      - name: Publish server and WASM app
+        if: github.event_name == 'push'
+        run: dotnet publish src/Geld.Server/Geld.Server.csproj -c Release -o publish
+      # Kept for 90 days: re-running the deploy job of an earlier run restores that version.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: app
+          path: publish
+
+  deploy:
+    name: Deploy and check
+    needs: test
+    # Pull requests are tested but never deployed: there is only one environment.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Short-lived GitHub OIDC token: no Azure secret stored in GitHub.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+          path: publish
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - id: deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: publish
+          # The publish folder also holds the Blazor app's runtimeconfig.json, so App Service needs the explicit command.
+          startup-command: dotnet Geld.Server.dll
+      - name: Check the live app
+        env:
+          URL: ${{ steps.deploy.outputs.webapp-url }}
+        run: |
+          expected=$(grep -o '"version": "[^"]*"' publish/wwwroot/service-worker-assets.js)
+          for attempt in $(seq 1 12); do
+            actual=$(curl -fsS "$URL/service-worker-assets.js" | grep -o '"version": "[^"]*"') && [ "$actual" = "$expected" ] && break
+            sleep 10
+          done
+          echo "deployed: $actual, expected: $expected"
+          [ "$actual" = "$expected" ]
+          page=$(curl -fsS "$URL/budget")
+          grep -q '<title>Kassensturz' <<< "$page"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/whoami")" = 401 ]
