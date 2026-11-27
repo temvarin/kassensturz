@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="bunit" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Bunit" />
+    <Using Include="Xunit" />
+    <Using Include="Geld.App.Backup" />
+    <Using Include="Geld.App.Budgeting" />
+    <Using Include="Geld.App.Kindergeld" />
+    <Using Include="Geld.App.Shell" />
+    <Using Include="Geld.App.Sync" />
+    <Using Include="Geld.Domain" />
+    <Using Include="Geld.Domain.Budgeting" />
+    <Using Include="Geld.Domain.Contracts" />
+    <Using Include="Geld.Domain.Kindergeld" />
+    <Using Include="Geld.Domain.Sync" />
+    <Using Include="Geld.Domain.Storage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Geld.Server.Tests\MemoryDocumentStore.cs" Link="MemoryDocumentStore.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Geld.App\Geld.App.csproj" />
+    <!-- The real server for the sync tests, with the documents in memory. -->
+    <ProjectReference Include="..\..\src\Geld.Server\Geld.Server.csproj" />
+  </ItemGroup>
+
+</Project>

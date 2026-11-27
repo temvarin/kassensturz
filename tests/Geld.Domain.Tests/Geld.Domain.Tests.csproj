@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Geld.Domain.Budgeting" />
+    <Using Include="Geld.Domain.Contracts" />
+    <Using Include="Geld.Domain.Kindergeld" />
+    <Using Include="Geld.Domain.SharedKernel" />
+    <Using Include="Geld.Domain.Sync" />
+    <Using Include="Geld.Domain.Storage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Geld.Domain\Geld.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
